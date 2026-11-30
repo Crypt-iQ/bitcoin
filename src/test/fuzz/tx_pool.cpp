@@ -288,16 +288,10 @@ void CheckATMPInvariants(const MempoolAcceptResult& res, bool txid_in_mempool, b
         break;
     }
     case MempoolAcceptResult::ResultType::MEMPOOL_ENTRY:
-    {
-        // ATMP never sets this; only set in package settings
-        Assert(false);
-        break;
-    }
     case MempoolAcceptResult::ResultType::DIFFERENT_WITNESS:
     {
-        // ATMP never sets this; only set in package settings
-        Assert(false);
-        break;
+        // Only set in package settings, never by ATMP
+        AssertUnreachable();
     }
     }
 }
@@ -374,7 +368,7 @@ FUZZ_TARGET(tx_pool_standard, .init = initialize_tx_pool_standard)
                 in.prevout = outpoint;
                 in.nSequence = sequence;
                 in.scriptSig = script_sig;
-                in.scriptWitness.stack = script_wit_stack;
+                in.scriptWitness = CScriptWitness{script_wit_stack};
 
                 tx_mut.vin.push_back(in);
             }

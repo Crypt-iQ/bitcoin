@@ -923,14 +923,14 @@ int GetInt(Tabs tab)
         case Tabs::info: return 0;
         case Tabs::console: return 1;
         } // no default case, so the compiler can warn about missing cases
-        assert(false);
+        AssertUnreachable();
     }();
     LogInfo("Tab %s", ret);
     return ret;
 }
 ```
 
-*Rationale*: The comment documents skipping `default:` label, and it complies with `clang-format` rules. The assertion prevents firing of `-Wreturn-type` warning on some compilers.
+*Rationale*: The comment documents skipping the `default:` case, and it complies with `clang-format` rules. `AssertUnreachable()` prevents `-Wreturn-type` warnings on some compilers.
 
 ## Strings and formatting
 
@@ -1300,6 +1300,8 @@ Release notes should be written for any PR that:
 
 Release notes should be added to a uniquely named release note file, such as
 `/doc/release-notes-remove-feature-foo.md`, to avoid conflicts between multiple PRs.
+Include the pull request number in the snippet, using `(#12345)` for a
+bitcoin/bitcoin PR or `(gui#123)` for a bitcoin-core/gui PR.
 All `release-notes*` files are merged into a single `release-notes-<version>.md` file prior to the release.
 
 ## RPC interface guidelines

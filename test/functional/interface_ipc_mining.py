@@ -17,6 +17,7 @@ from test_framework.blocktools import (
     WITNESS_COMMITMENT_HEADER,
 )
 from test_framework.messages import (
+    CBlock,
     CBlockHeader,
     COIN,
     CTransaction,
@@ -169,13 +170,17 @@ class IPCMiningTest(BitcoinTestFramework):
         asyncio.run(capnp.run(async_routine()))
 
     def run_early_startup_test(self):
-        """Make sure mining.createNewBlock safely returns on early startup as
-        soon as mining interface is available """
+        """Make sure mining.createNewBlock and mining.checkBlock safely return on
+        early startup as soon as mining interface is available """
         self.log.info("Running Mining interface early startup test")
 
         node = self.nodes[0]
         self.stop_node(node.index)
-        node.start()
+        # Start with -reindex to recreate the window where the chainstate is
+        # loaded but no tip is connected yet. The mining interface
+        # used to be handed out as soon as the chainstate was loaded, so a
+        # checkBlock call in this window could crash the node.
+        node.start(node.extra_args + ["-reindex"])
 
         async def async_routine():
             while True:
@@ -187,6 +192,8 @@ class IPCMiningTest(BitcoinTestFramework):
                     # available but without using a lot of CPU
                     await asyncio.sleep(0.005)
 
+            opts = self.capnp_modules['mining'].BlockCheckOptions()
+            await mining.checkBlock(ctx, CBlock().serialize(), opts)
             opts = self.capnp_modules['mining'].BlockCreateOptions()
             await mining.createNewBlock(ctx, opts)
 
@@ -272,10 +279,11 @@ class IPCMiningTest(BitcoinTestFramework):
 
                 self.log.debug("Wait for a new template, get one after the tip updates")
                 waitoptions = self.capnp_modules['mining'].BlockWaitOptions()
+                fee_ticks_wait_s = 2  # Sleep for more than one fee tick, accommodating slow machines.
                 # Ignore fee increases, wait only for the tip update
                 waitoptions.feeThreshold = MAX_MONEY
                 # Keep the wait alive past the first one-second fee tick.
-                waitoptions.timeout = self.long_ipc_timeout
+                waitoptions.timeout = self.default_ipc_timeout_ms + fee_ticks_wait_s * 1000
                 self.miniwallet.send_self_transfer(fee_rate=10, from_node=self.nodes[0])
                 template2 = await wait_and_do(
                     mining_wait_next_template(template, stack, ctx, waitoptions),
@@ -283,7 +291,7 @@ class IPCMiningTest(BitcoinTestFramework):
                     lambda: self.generate(self.nodes[0], 1),
                     # Mine after that tick, so waitNext would return early for
                     # the fee increase if MAX_MONEY was ignored.
-                    sleep_time=1.1 * self.options.timeout_factor)
+                    sleep_time=fee_ticks_wait_s)
                 assert template2 is not None
                 block2 = await mining_get_block(template2, ctx)
                 # If waitNext had returned for a fee increase instead of tip
@@ -300,7 +308,7 @@ class IPCMiningTest(BitcoinTestFramework):
                     template3 = await mining_wait_next_template(template2, stack, ctx, waitoptions)
                 assert template3 is None
 
-                waitoptions.timeout = self.default_ipc_timeout
+                waitoptions.timeout = self.default_ipc_timeout_ms
                 self.log.debug("Wait for another, get one for the fees already in the mempool")
                 waitoptions.feeThreshold = 1
                 template4 = await mining_wait_next_template(template2, stack, ctx, waitoptions)
@@ -329,7 +337,7 @@ class IPCMiningTest(BitcoinTestFramework):
                 waitoptions.timeout = self.no_event_timeout_ms
                 template7 = await mining_wait_next_template(template6, stack, ctx, waitoptions)
                 assert template7 is None
-                waitoptions.timeout = self.default_ipc_timeout
+                waitoptions.timeout = self.default_ipc_timeout_ms
 
                 self.log.debug("interruptWait should abort the current wait")
                 async def wait_for_block():
@@ -878,15 +886,15 @@ class IPCMiningTest(BitcoinTestFramework):
     def run_test(self):
         self.miniwallet = MiniWallet(self.nodes[0])
         # Amount of time in milliseconds the test is allowed to wait or be idle before it should fail.
-        self.default_ipc_timeout = 1000.0 * self.options.timeout_factor
+        self.default_ipc_timeout_ms = 1000.0 * self.options.timeout_factor
         # Timeout for waits that should return early because of an event the test
         # triggers, long enough not to expire on a slow host.
-        self.long_ipc_timeout = max(self.default_ipc_timeout, 60000.0)  # at least 1 minute
+        self.long_ipc_timeout = max(self.default_ipc_timeout_ms, 60000.0)  # at least 1 minute
         # Expected timeout checks allow up to 5 seconds on slow CI runners.
-        self.no_event_timeout_ms = min(self.default_ipc_timeout, 5000.0)
+        self.no_event_timeout_ms = min(self.default_ipc_timeout_ms, 5000.0)
         self.default_block_create_options = self.capnp_modules['mining'].BlockCreateOptions()
         self.default_block_wait_options = self.capnp_modules['mining'].BlockWaitOptions()
-        self.default_block_wait_options.timeout = self.default_ipc_timeout
+        self.default_block_wait_options.timeout = self.default_ipc_timeout_ms
         self.default_block_wait_options.feeThreshold = 1
         self.run_mining_interface_test()
         self.run_early_startup_test()

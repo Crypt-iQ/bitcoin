@@ -197,8 +197,8 @@ private:
     //! holds all leveldb-specific fields of this class
     util::NotNullUniquePtr<LevelDBContext> m_db_context;
 
-    //! the name of this database
-    std::string m_name;
+    //! the path of this database
+    fs::path m_path;
 
     //! optional XOR-obfuscation of the database
     Obfuscation m_obfuscation;
@@ -293,7 +293,7 @@ public:
             case ReadFailure::Code::DeserializationError: return false;
             case ReadFailure::Code::DatabaseError: throw dbwrapper_error(err_msg);
         } // no default case, so the compiler can warn about missing cases
-        std::abort(); // unreachable
+        AssertUnreachable();
     }
 
     template <typename K, typename V>

@@ -368,7 +368,7 @@ public:
             SerializeToVector(s, witness_utxo);
         }
 
-        if (final_script_sig.empty() && final_script_witness.IsNull()) {
+        if (final_script_sig.empty() && final_script_witness.empty()) {
             // Write any partial signatures
             for (const auto& sig_pair : partial_sigs) {
                 SerializeToVector(s, CompactSizeWriter(PSBT_IN_PARTIAL_SIG), std::span{sig_pair.second.first});
@@ -511,9 +511,9 @@ public:
             s << final_script_sig;
         }
         // write script witness
-        if (!final_script_witness.IsNull()) {
+        if (!final_script_witness.empty()) {
             SerializeToVector(s, CompactSizeWriter(PSBT_IN_SCRIPTWITNESS));
-            SerializeToVector(s, final_script_witness.stack);
+            SerializeToVector(s, final_script_witness);
         }
 
         // Write PSBTv2 fields
@@ -659,7 +659,7 @@ public:
                 case PSBT_IN_SCRIPTWITNESS:
                 {
                     ExpectedKeySize("Input Final scriptWitness", key, 1);
-                    UnserializeFromVector(s, final_script_witness.stack);
+                    UnserializeFromVector(s, final_script_witness);
                     break;
                 }
                 case PSBT_IN_RIPEMD160:
@@ -1399,7 +1399,7 @@ public:
                     UnserializeFromVector(s, TX_NO_WITNESS(*tx));
                     // Make sure that all scriptSigs and scriptWitnesses are empty
                     for (const CTxIn& txin : tx->vin) {
-                        if (!txin.scriptSig.empty() || !txin.scriptWitness.IsNull()) {
+                        if (!txin.scriptSig.empty() || !txin.scriptWitness.empty()) {
                             throw std::ios_base::failure("Unsigned tx does not have empty scriptSigs and scriptWitnesses.");
                         }
                     }
@@ -1666,8 +1666,8 @@ bool FinalizePSBT(PartiallySignedTransaction& psbtx);
 /**
  * Finalizes a PSBT if possible, and extracts it to a CMutableTransaction if it could be finalized.
  *
- * @param[in]  psbtx PartiallySignedTransaction
- * @param[out] result CMutableTransaction representing the complete transaction, if successful
+ * @param[in,out] psbtx PartiallySignedTransaction
+ * @param[out]    result CMutableTransaction representing the complete transaction, if successful
  * @return True if we successfully extracted the transaction, false otherwise
  */
 bool FinalizeAndExtractPSBT(PartiallySignedTransaction& psbtx, CMutableTransaction& result);
