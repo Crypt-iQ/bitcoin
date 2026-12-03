@@ -828,7 +828,7 @@ CNetMessage V1Transport::GetReceivedMessage(NodeClock::time_point time, bool& re
     AssertLockNotHeld(m_recv_mutex);
     // Initialize out parameter
     reject_message = false;
-    // decompose a single CNetMessage from the TransportDeserializer
+    // decompose a single CNetMessage from the receive buffer
     LOCK(m_recv_mutex);
     CNetMessage msg(std::move(vRecv));
 
@@ -1276,7 +1276,7 @@ bool V2Transport::ProcessReceivedPacketBytes() noexcept
                 SetReceiveState(RecvState::APP);
                 break;
             case RecvState::APP:
-                // Application message decrypted correctly. It can be extracted using GetMessage().
+                // Application message decrypted correctly. It can be extracted using GetReceivedMessage().
                 SetReceiveState(RecvState::APP_READY);
                 break;
             default:
@@ -1333,7 +1333,7 @@ size_t V2Transport::GetMaxBytesToProcess() noexcept
             return BIP324Cipher::EXPANSION + m_recv_len - m_recv_buffer.size();
         }
     case RecvState::APP_READY:
-        // No bytes can be processed until GetMessage() is called.
+        // No bytes can be processed until GetReceivedMessage() is called.
         return 0;
     case RecvState::V1:
         // Not allowed (must be dealt with by the caller).
@@ -4001,13 +4001,13 @@ bool CConnman::DisconnectNode(std::string_view strNode)
     return false;
 }
 
-bool CConnman::DisconnectNode(const CSubNet& subnet, bool disconnect_private_broadcast)
+bool CConnman::DisconnectNode(const CSubNet& subnet)
 {
     AssertLockNotHeld(m_nodes_mutex);
     bool disconnected = false;
     LOCK(m_nodes_mutex);
     for (CNode* pnode : m_nodes) {
-        if (subnet.Match(pnode->addr) && (disconnect_private_broadcast || !pnode->IsPrivateBroadcastConn())) {
+        if (subnet.Match(pnode->addr)) {
             LogDebug(BCLog::NET, "disconnect by subnet%s match, %s", (fLogIPs ? strprintf("=%s", subnet.ToString()) : ""), pnode->DisconnectMsg());
             pnode->fDisconnect = true;
             disconnected = true;
@@ -4200,7 +4200,7 @@ void CNode::MarkReceivedMsgsForProcessing()
     size_t nSizeAdded = 0;
     for (const auto& msg : vRecvMsg) {
         // vRecvMsg contains only completed CNetMessage
-        // the single possible partially deserialized message are held by TransportDeserializer
+        // the single possible partially deserialized message are held by m_transport
         nSizeAdded += msg.GetMemoryUsage();
     }
 

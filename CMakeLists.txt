@@ -19,6 +19,19 @@ if(POLICY CMP0171)
   cmake_policy(SET CMP0171 NEW)
 endif()
 
+if(POLICY CMP0179)
+  # Set both closely related policies together to avoid the
+  # intermediate behaviour of CMake 3.29/3.30, where only CMP0156
+  # is available.
+
+  # De-duplicate libraries on link lines based on linker capabilities.
+  # See: https://cmake.org/cmake/help/latest/policy/CMP0156.html
+  cmake_policy(SET CMP0156 NEW)
+  # De-duplication of static libraries on link lines keeps first occurrence.
+  # See: https://cmake.org/cmake/help/latest/policy/CMP0179.html
+  cmake_policy(SET CMP0179 NEW)
+endif()
+
 # When adjusting CMake flag variables, we must not override those explicitly
 # set by the user. These are a subset of the CACHE_VARIABLES property.
 get_directory_property(precious_variables CACHE_VARIABLES)
@@ -69,14 +82,11 @@ set(CLIENT_BUGREPORT "https://github.com/bitcoin/bitcoin/issues")
 #=============================
 # Language setup
 #=============================
-if(CMAKE_VERSION VERSION_LESS 4.2 AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT CMAKE_HOST_APPLE)
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT CMAKE_HOST_APPLE)
   # We do not use the install_name_tool when cross-compiling for macOS.
-  # However, CMake < 4.2 still searches for Apple's version of the tool,
-  # which causes an error during configuration.
-  # See:
-  # - https://gitlab.kitware.com/cmake/cmake/-/issues/27069
-  # - https://gitlab.kitware.com/cmake/cmake/-/merge_requests/10955
+  # However, CMake still searches for it, which causes an error during configuration.
   # So disable this tool check in further enable_language() commands.
+  # See: https://gitlab.kitware.com/cmake/cmake/-/work_items/28341
   set(CMAKE_INSTALL_NAME_TOOL "${CMAKE_COMMAND} -E true")
 endif()
 enable_language(CXX)
@@ -503,6 +513,7 @@ try_append_cxx_flags("-Wsuggest-override" TARGET warn_interface SKIP_LINK)
 try_append_cxx_flags("-Wimplicit-fallthrough" TARGET warn_interface SKIP_LINK)
 try_append_cxx_flags("-Wunreachable-code-aggressive" TARGET warn_interface SKIP_LINK)
 try_append_cxx_flags("-Wdocumentation" TARGET warn_interface SKIP_LINK)
+try_append_cxx_flags("-Wdocumentation-pedantic" TARGET warn_interface SKIP_LINK)
 try_append_cxx_flags("-Wself-assign" TARGET warn_interface SKIP_LINK)
 try_append_cxx_flags("-Wbidi-chars=any" TARGET warn_interface SKIP_LINK)
 try_append_cxx_flags("-Wundef" TARGET warn_interface SKIP_LINK)
@@ -740,6 +751,3 @@ if(configure_warnings)
     message("  ******\n")
     message(AUTHOR_WARNING "Warnings have been encountered!")
 endif()
-
-# We want all build properties to be encapsulated properly.
-include(WarnAboutGlobalProperties)

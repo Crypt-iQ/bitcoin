@@ -38,7 +38,6 @@
 #include <utility>
 #include <vector>
 
-using util::ReplaceAll;
 using util::SplitString;
 using util::ToString;
 
@@ -94,7 +93,7 @@ TorControlConnection::~TorControlConnection()
     Disconnect();
 }
 
-bool TorControlConnection::Connect(const std::string& tor_control_center)
+bool TorControlConnection::Connect(const std::string& tor_control_center, bool tor_control_configured)
 {
     if (m_sock) {
         Disconnect();
@@ -106,9 +105,13 @@ bool TorControlConnection::Connect(const std::string& tor_control_center)
         return false;
     }
 
-    m_sock = ConnectDirectly(control_service.value(), /*manual_connection=*/true);
+    m_sock = ConnectDirectly(control_service.value(), /*manual_connection=*/false);
     if (!m_sock) {
-        LogWarning("tor: Error connecting to address %s", tor_control_center);
+        if (tor_control_configured) {
+            LogWarnThenDebug(BCLog::TOR, "Error connecting to Tor control port %s", tor_control_center);
+        } else {
+            LogDebug(BCLog::TOR, "Error connecting to Tor control port %s", tor_control_center);
+        }
         return false;
     }
 
@@ -293,7 +296,7 @@ std::map<std::string,std::string> ParseTorReplyMapping(const std::string &s)
             if (ptr == s.size()) // unexpected end of line
                 return std::map<std::string,std::string>();
             ++ptr; // skip closing '"'
-            /**
+            /*
              * Unescape value. Per https://spec.torproject.org/control-spec section 2.1.1:
              *
              *   For future-proofing, controller implementers MAY use the following
@@ -359,8 +362,9 @@ std::map<std::string,std::string> ParseTorReplyMapping(const std::string &s)
     return mapping;
 }
 
-TorController::TorController(const std::string& tor_control_center, const CService& target)
+TorController::TorController(const std::string& tor_control_center, const CService& target, bool tor_control_configured)
     : m_tor_control_center(tor_control_center),
+      m_tor_control_configured(tor_control_configured),
       m_conn(m_interrupt),
       m_reconnect(true),
       m_reconnect_timeout(RECONNECT_TIMEOUT_START),
@@ -403,7 +407,7 @@ void TorController::ThreadControl()
 
     while (!m_interrupt) {
         LogDebug(BCLog::TOR, "Attempting to connect to Tor control port %s", m_tor_control_center);
-        if (m_conn.Connect(m_tor_control_center)) {
+        if (m_conn.Connect(m_tor_control_center, m_tor_control_configured)) {
             connected_cb(m_conn);
             while (!m_interrupt) {
                 if (!m_conn.WaitForData(std::chrono::seconds(1))) {
@@ -413,8 +417,6 @@ void TorController::ThreadControl()
                 }
                 if (!m_conn.ReceiveAndProcess()) break;
             }
-        } else {
-            LogWarning("tor: Initiating connection to Tor control port %s failed", m_tor_control_center);
         }
         disconnected_cb(m_conn);
     }
@@ -686,14 +688,14 @@ void TorController::protocolinfo_cb(TorControlConnection& _conn, const TorContro
         // Prefer NULL, otherwise SAFECOOKIE. If a password is provided, use HASHEDPASSWORD
         /* Authentication:
          *   cookie:   hex-encoded ~/.tor/control_auth_cookie
-         *   password: "password"
+         *   password: hex-encoded password
          */
         std::string torpassword = gArgs.GetArg("-torpassword", "");
         if (!torpassword.empty()) {
             if (methods.contains("HASHEDPASSWORD")) {
                 LogDebug(BCLog::TOR, "Using HASHEDPASSWORD authentication");
-                ReplaceAll(torpassword, "\"", "\\\"");
-                _conn.Command("AUTHENTICATE \"" + torpassword + "\"", std::bind_front(&TorController::auth_cb, this));
+                // Send the password hex-encoded rather than as a QuotedString, so it never needs escaping.
+                _conn.Command("AUTHENTICATE " + HexStr(torpassword), std::bind_front(&TorController::auth_cb, this));
             } else {
                 LogWarning("tor: Password provided with -torpassword, but HASHEDPASSWORD authentication is not available");
             }
@@ -738,8 +740,11 @@ void TorController::connected_cb(TorControlConnection& _conn)
 void TorController::disconnected_cb(TorControlConnection& _conn)
 {
     // Stop advertising service when disconnected
-    if (m_service.IsValid())
+    if (m_service.IsValid()) {
         RemoveLocal(m_service);
+        // Losing the service is expected on shutdown
+        if (m_reconnect) LogInfo("Lost connection to Tor control port, no longer advertising service %s", m_service.ToStringAddrPort());
+    }
     m_service = CService();
     if (!m_reconnect)
         return;

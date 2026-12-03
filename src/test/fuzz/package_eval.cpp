@@ -25,6 +25,7 @@
 #include <test/util/script.h>
 #include <test/util/setup_common.h>
 #include <test/util/txmempool.h>
+#include <test/util/validation.h>
 #include <txmempool.h>
 #include <util/check.h>
 #include <util/hasher.h>
@@ -233,6 +234,8 @@ FUZZ_TARGET(ephemeral_package_eval, .init = initialize_ephemeral_package_eval)
     FuzzedDataProvider fuzzed_data_provider(buffer.data(), buffer.size());
     const auto& node = g_setup->m_node;
     auto& chainstate{static_cast<DummyChainState&>(node.chainman->ActiveChainstate())};
+    auto& chainman{static_cast<TestChainstateManager&>(*node.chainman)};
+    chainman.DisableNextWrite();
 
     MockTime(fuzzed_data_provider, chainstate);
 
@@ -305,7 +308,7 @@ FUZZ_TARGET(ephemeral_package_eval, .init = initialize_ephemeral_package_eval)
                     // Create input
                     CTxIn in;
                     in.prevout = outpoint;
-                    in.scriptWitness.stack = P2WSH_EMPTY_TRUE_STACK;
+                    in.scriptWitness = CScriptWitness{P2WSH_EMPTY_TRUE_STACK};
 
                     tx_mut.vin.push_back(in);
                 }
@@ -391,6 +394,8 @@ FUZZ_TARGET(tx_package_eval, .init = initialize_tx_package_eval)
     FuzzedDataProvider fuzzed_data_provider(buffer.data(), buffer.size());
     const auto& node = g_setup->m_node;
     auto& chainstate{static_cast<DummyChainState&>(node.chainman->ActiveChainstate())};
+    auto& chainman{static_cast<TestChainstateManager&>(*node.chainman)};
+    chainman.DisableNextWrite();
 
     MockTime(fuzzed_data_provider, chainstate);
 
@@ -457,7 +462,7 @@ FUZZ_TARGET(tx_package_eval, .init = initialize_tx_package_eval)
                     in.prevout = outpoint;
                     in.nSequence = sequence;
                     in.scriptSig = script_sig;
-                    in.scriptWitness.stack = script_wit_stack;
+                    in.scriptWitness = CScriptWitness{script_wit_stack};
 
                     tx_mut.vin.push_back(in);
                 }

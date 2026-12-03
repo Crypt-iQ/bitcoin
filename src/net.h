@@ -527,12 +527,12 @@ private:
          *
          * A packet is received, and decrypted/verified. If that succeeds, the state becomes
          * APP_READY and the decrypted contents is kept in m_recv_decode_buffer until it is
-         * retrieved as a message by GetMessage(). */
+         * retrieved as a message by GetReceivedMessage(). */
         APP,
 
-        /** Nothing (an application packet is available for GetMessage()).
+        /** Nothing (an application packet is available for GetReceivedMessage()).
          *
-         * Nothing can be received in this state. When the message is retrieved by GetMessage,
+         * Nothing can be received in this state. When the message is retrieved by GetReceivedMessage,
          * the state becomes APP again. */
         APP_READY,
 
@@ -794,7 +794,7 @@ public:
                 return false;
         } // no default case, so the compiler can warn about missing cases
 
-        assert(false);
+        AssertUnreachable();
     }
 
     bool IsFullOutboundConn() const {
@@ -819,7 +819,7 @@ public:
                 return true;
         } // no default case, so the compiler can warn about missing cases
 
-        assert(false);
+        AssertUnreachable();
     }
 
     bool IsBlockOnlyConn() const {
@@ -863,7 +863,7 @@ public:
                 return true;
         } // no default case, so the compiler can warn about missing cases
 
-        assert(false);
+        AssertUnreachable();
     }
 
     /**
@@ -1391,7 +1391,7 @@ public:
     uint32_t GetMappedAS(const CNetAddr& addr) const;
     void GetNodeStats(std::vector<CNodeStats>& vstats) const EXCLUSIVE_LOCKS_REQUIRED(!m_nodes_mutex);
     bool DisconnectNode(std::string_view node) EXCLUSIVE_LOCKS_REQUIRED(!m_nodes_mutex);
-    bool DisconnectNode(const CSubNet& subnet, bool disconnect_private_broadcast = true) EXCLUSIVE_LOCKS_REQUIRED(!m_nodes_mutex);
+    bool DisconnectNode(const CSubNet& subnet) EXCLUSIVE_LOCKS_REQUIRED(!m_nodes_mutex);
     bool DisconnectNode(const CNetAddr& addr) EXCLUSIVE_LOCKS_REQUIRED(!m_nodes_mutex);
     bool DisconnectNode(NodeId id) EXCLUSIVE_LOCKS_REQUIRED(!m_nodes_mutex);
 
@@ -1823,7 +1823,7 @@ private:
     bool m_capture_messages{false};
 
     /**
-     * Mutex protecting m_i2p_sam_sessions.
+     * Mutex protecting m_unused_i2p_sessions.
      */
     Mutex m_unused_i2p_sessions_mutex;
 
